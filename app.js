@@ -259,19 +259,46 @@ function renderRunsTable(disc) {
     return;
   }
 
+  // Group runs by date
+  const groups = {};
+  runs.forEach((run) => {
+    if (!groups[run.date]) groups[run.date] = [];
+    groups[run.date].push(run);
+  });
+
+  // Sort dates oldest → newest
+  const sortedDates = Object.keys(groups).sort();
+
   let cumulative = 0;
-  tbody.innerHTML = runs
-    .map((run) => {
-      cumulative += run.samples;
-      return `
-        <tr>
-          <td>${formatDate(run.date)}</td>
+  let html = "";
+
+  sortedDates.forEach((date) => {
+    const dayRuns = groups[date];
+    const dayTotal = dayRuns.reduce((sum, r) => sum + r.samples, 0);
+    cumulative += dayTotal;
+
+    // Daily summary row
+    html += `
+      <tr class="day-summary">
+        <td><strong>${formatDate(date)}</strong></td>
+        <td><strong>${dayTotal}</strong></td>
+        <td><strong>${cumulative}</strong></td>
+        <td><strong>Daily total</strong></td>
+      </tr>`;
+
+    // Individual runs under the day
+    dayRuns.forEach((run) => {
+      html += `
+        <tr class="run-detail">
+          <td></td>
           <td>${run.samples}</td>
-          <td>${cumulative}</td>
-          <td>${escapeHtml(run.comments || "")}</td>
+          <td></td>
+          <td>${escapeHtml(run.comments || "—")}</td>
         </tr>`;
-    })
-    .join("");
+    });
+  });
+
+  tbody.innerHTML = html;
 }
 
 // ---------- Add Run ----------
