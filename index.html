@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="description" content="Track samples on polishing and grinding discs" />
+  <title>Disc Sample Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <!-- SheetJS for Excel export -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <div id="app">
+    <!-- Auth Screen -->
+    <div id="auth-screen" class="screen">
+      <div class="auth-card">
+        <h1>Disc Sample Tracker</h1>
+        <p class="subtitle">Track samples across polishing discs</p>
+        
+        <div id="auth-form">
+          <input type="email" id="email" placeholder="Email" autocomplete="email" />
+          <input type="password" id="password" placeholder="Password" autocomplete="current-password" />
+          <div class="auth-buttons">
+            <button id="login-btn" class="btn primary">Log In</button>
+            <button id="signup-btn" class="btn secondary">Sign Up</button>
+          </div>
+          <p id="auth-error" class="error hidden"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="main-screen" class="screen hidden">
+      <header>
+        <div class="header-left">
+          <h1>Disc Tracker</h1>
+          <span id="user-email" class="user-email"></span>
+        </div>
+        <div class="header-right">
+          <button id="export-all-btn" class="btn small secondary">Export All</button>
+          <button id="logout-btn" class="btn small">Log Out</button>
+        </div>
+      </header>
+
+      <main>
+        <!-- Disc List View -->
+        <section id="disc-list-view">
+          <div class="section-header">
+            <h2>Your Discs</h2>
+            <button id="new-disc-btn" class="btn primary">+ New Disc</button>
+          </div>
+
+          <div class="filter-tabs">
+            <button class="tab active" data-filter="active">Active</button>
+            <button class="tab" data-filter="discarded">Discarded</button>
+            <button class="tab" data-filter="all">All</button>
+          </div>
+
+          <div id="disc-list" class="disc-list">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+
+        <!-- New Disc Form -->
+        <section id="new-disc-view" class="hidden">
+          <div class="section-header">
+            <button id="back-from-new" class="btn small">← Back</button>
+            <h2>Open New Disc</h2>
+          </div>
+
+          <form id="new-disc-form" class="form-card">
+            <label>
+              Disc Type
+              <select id="disc-type" required>
+                <option value="">Select type...</option>
+                <option value="220">220</option>
+                <option value="600">600</option>
+                <option value="1200">1200</option>
+                <option value="Largo">Largo</option>
+                <option value="DAC">DAC</option>
+                <option value="DUR">DUR</option>
+              </select>
+            </label>
+
+            <label>
+              Start Date (when opened)
+              <input type="date" id="start-date" required />
+            </label>
+
+            <label>
+              Comments / Notes
+              <textarea id="disc-comments" rows="3" placeholder="Optional notes about this disc..."></textarea>
+            </label>
+
+            <button type="submit" class="btn primary full">Create Disc</button>
+          </form>
+        </section>
+
+        <!-- Disc Detail View -->
+        <section id="disc-detail-view" class="hidden">
+          <div class="section-header">
+            <button id="back-from-detail" class="btn small">← Back</button>
+            <h2 id="detail-title">Disc Detail</h2>
+          </div>
+
+          <div class="detail-card">
+            <div class="detail-grid">
+              <div>
+                <span class="label">Type</span>
+                <span id="detail-type" class="value"></span>
+              </div>
+              <div>
+                <span class="label">Status</span>
+                <span id="detail-status" class="value badge"></span>
+              </div>
+              <div>
+                <span class="label">Start Date</span>
+                <span id="detail-start" class="value"></span>
+              </div>
+              <div>
+                <span class="label">Total Samples</span>
+                <span id="detail-total" class="value big"></span>
+              </div>
+            </div>
+
+            <div id="detail-comments-box" class="comments-box hidden">
+              <span class="label">Comments</span>
+              <p id="detail-comments"></p>
+            </div>
+
+            <div class="detail-actions">
+              <button id="add-run-btn" class="btn primary">+ Log Samples</button>
+              <button id="export-disc-btn" class="btn secondary">Export Excel</button>
+              <button id="discard-btn" class="btn danger">Mark Discarded</button>
+            </div>
+          </div>
+
+          <!-- Add Run Form -->
+          <div id="add-run-form" class="form-card hidden">
+            <h3>Log Sample Run</h3>
+            <label>
+              Date
+              <input type="date" id="run-date" required />
+            </label>
+            <label>
+              Number of Samples (1–6)
+              <select id="run-samples" required>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+              </select>
+            </label>
+            <label>
+              Comments
+              <textarea id="run-comments" rows="2" placeholder="Optional..."></textarea>
+            </label>
+            <div class="form-actions">
+              <button id="cancel-run-btn" class="btn secondary">Cancel</button>
+              <button id="save-run-btn" class="btn primary">Save Run</button>
+            </div>
+          </div>
+
+          <!-- Runs History -->
+          <div class="history-section">
+            <h3>Sample History</h3>
+            <div class="table-wrapper">
+              <table id="runs-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Samples</th>
+                    <th>Cumulative</th>
+                    <th>Comments</th>
+                  </tr>
+                </thead>
+                <tbody id="runs-tbody">
+                  <!-- Populated by JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="firebase-config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
