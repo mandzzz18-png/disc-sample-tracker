@@ -456,6 +456,30 @@ tr.run-detail td:first-child {
   padding-left: 1.5rem;
 }
 
+.actions-cell {
+  white-space: nowrap;
+}
+
+.btn-icon {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 0.25rem 0.4rem;
+  border-radius: 4px;
+  line-height: 1;
+}
+
+.btn-icon:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.btn-icon.delete-run:hover {
+  color: var(--danger);
+}
+
 /* ========== Responsive ========== */
 @media (max-width: 600px) {
   header {

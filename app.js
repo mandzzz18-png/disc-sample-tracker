@@ -255,15 +255,15 @@ function renderRunsTable(disc) {
   const runs = disc.runs || [];
 
   if (runs.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:1.5rem;">No runs logged yet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:1.5rem;">No runs logged yet.</td></tr>`;
     return;
   }
 
   // Group runs by date
   const groups = {};
-  runs.forEach((run) => {
+  runs.forEach((run, index) => {
     if (!groups[run.date]) groups[run.date] = [];
-    groups[run.date].push(run);
+    groups[run.date].push({ ...run, originalIndex: index });
   });
 
   // Sort dates oldest → newest
@@ -284,21 +284,97 @@ function renderRunsTable(disc) {
         <td><strong>${dayTotal}</strong></td>
         <td><strong>${cumulative}</strong></td>
         <td><strong>Daily total</strong></td>
+        <td></td>
       </tr>`;
 
     // Individual runs under the day
     dayRuns.forEach((run) => {
       html += `
-        <tr class="run-detail">
+        <tr class="run-detail" data-index="${run.originalIndex}">
           <td></td>
           <td>${run.samples}</td>
           <td></td>
           <td>${escapeHtml(run.comments || "—")}</td>
+          <td class="actions-cell">
+            <button class="btn-icon edit-run" title="Edit">✎</button>
+            <button class="btn-icon delete-run" title="Delete">✕</button>
+          </td>
         </tr>`;
     });
   });
 
   tbody.innerHTML = html;
+
+  // Attach event listeners for edit / delete
+  tbody.querySelectorAll(".edit-run").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      const row = e.target.closest("tr");
+      const index = parseInt(row.dataset.index, 10);
+      editRun(index);
+    });
+  });
+
+  tbody.querySelectorAll(".delete-run").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      const row = e.target.closest("tr");
+      const index = parseInt(row.dataset.index, 10);
+      deleteRun(index);
+    });
+  });
+}
+
+async function editRun(index) {
+  const disc = discs.find((d) => d.id === currentDiscId);
+  if (!disc || !disc.runs[index]) return;
+
+  const run = disc.runs[index];
+  const newSamples = prompt(`Change number of samples (currently ${run.samples}). Enter a number from 1 to 6:`, run.samples);
+
+  if (newSamples === null) return; // cancelled
+
+  const samples = parseInt(newSamples, 10);
+  if (isNaN(samples) || samples < 1 || samples > 6) {
+    alert("Please enter a number between 1 and 6.");
+    return;
+  }
+
+  const updatedRuns = [...disc.runs];
+  updatedRuns[index] = { ...run, samples };
+  const newTotal = updatedRuns.reduce((sum, r) => sum + r.samples, 0);
+
+  try {
+    await db.collection("users").doc(currentUser.uid).collection("discs").doc(currentDiscId).update({
+      runs: updatedRuns,
+      totalSamples: newTotal,
+    });
+    await loadDiscs();
+    openDiscDetail(currentDiscId);
+  } catch (err) {
+    console.error(err);
+    alert("Failed to update run: " + err.message);
+  }
+}
+
+async function deleteRun(index) {
+  const disc = discs.find((d) => d.id === currentDiscId);
+  if (!disc || !disc.runs[index]) return;
+
+  if (!confirm("Delete this sample entry?")) return;
+
+  const updatedRuns = disc.runs.filter((_, i) => i !== index);
+  const newTotal = updatedRuns.reduce((sum, r) => sum + r.samples, 0);
+
+  try {
+    await db.collection("users").doc(currentUser.uid).collection("discs").doc(currentDiscId).update({
+      runs: updatedRuns,
+      totalSamples: newTotal,
+    });
+    await loadDiscs();
+    openDiscDetail(currentDiscId);
+  } catch (err) {
+    console.error(err);
+    alert("Failed to delete run: " + err.message);
+  }
 }
 
 // ---------- Add Run ----------
