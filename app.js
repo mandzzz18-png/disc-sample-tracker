@@ -763,6 +763,7 @@ async function seedConsumables() {
         quantity: 0,
         unit: "",
         lowThreshold: 2,
+        needsOrder: false,
         transactions: [],
         createdAt: new Date().toISOString(),
       });
@@ -799,10 +800,10 @@ function renderConsumablesList() {
   let filtered = consumables;
 
   if (currentCFilter === "low") {
-    filtered = consumables.filter((c) => (c.quantity || 0) <= (c.lowThreshold || 0));
+    filtered = consumables.filter((c) => (c.quantity || 0) <= (c.lowThreshold || 0) || c.needsOrder);
   }
 
-  const lowCount = consumables.filter((c) => (c.quantity || 0) <= (c.lowThreshold || 0)).length;
+  const lowCount = consumables.filter((c) => (c.quantity || 0) <= (c.lowThreshold || 0) || c.needsOrder).length;
   const summary = document.getElementById("consumables-summary");
   document.getElementById("low-stock-count").textContent = lowCount;
   summary.classList.toggle("hidden", lowCount === 0);
@@ -821,18 +822,24 @@ function renderConsumablesList() {
       const qty = c.quantity || 0;
       const thresh = c.lowThreshold || 0;
       const isLow = qty <= thresh;
+      const needsOrder = !!c.needsOrder;
       const unit = c.unit ? ` ${escapeHtml(c.unit)}` : "";
 
       return `
-      <div class="disc-card ${isLow ? "low-stock" : ""}" data-id="${c.id}">
+      <div class="disc-card ${isLow || needsOrder ? "low-stock" : ""}" data-id="${c.id}">
         <div class="disc-card-left">
           <h3>${escapeHtml(c.name)}</h3>
           <div class="disc-meta">
             Threshold: ${thresh}${unit}
           </div>
           <span class="badge ${isLow ? "low" : "ok"}">${isLow ? "Low Stock" : "OK"}</span>
+          ${needsOrder ? '<span class="badge low" style="margin-left:0.4rem;">Needs Order</span>' : ""}
         </div>
         <div class="disc-card-right">
+          <label class="order-flag" title="Flag for ordering" onclick="event.stopPropagation()">
+            <input type="checkbox" class="needs-order-check" data-id="${c.id}" ${needsOrder ? "checked" : ""} />
+            Order
+          </label>
           <div class="disc-total">${qty}<span>${unit || "units"}</span></div>
         </div>
       </div>`;
@@ -842,6 +849,23 @@ function renderConsumablesList() {
   container.querySelectorAll(".disc-card").forEach((card) => {
     card.addEventListener("click", () => {
       openConsumableDetail(card.dataset.id);
+    });
+  });
+
+  container.querySelectorAll(".needs-order-check").forEach((chk) => {
+    chk.addEventListener("change", async (e) => {
+      e.stopPropagation();
+      const id = chk.dataset.id;
+      const checked = chk.checked;
+      try {
+        await db.collection("users").doc(currentUser.uid).collection("consumables").doc(id).update({
+          needsOrder: checked,
+        });
+        await loadConsumables();
+      } catch (err) {
+        alert("Failed to update flag: " + err.message);
+        chk.checked = !checked;
+      }
     });
   });
 }
@@ -878,6 +902,34 @@ function openConsumableDetail(id) {
   const statusEl = document.getElementById("consumable-status");
   statusEl.textContent = isLow ? "Low Stock" : "OK";
   statusEl.className = `value badge ${isLow ? "low" : "ok"}`;
+
+  // Needs order checkbox in detail
+  let orderBox = document.getElementById("detail-needs-order");
+  if (!orderBox) {
+    const grid = document.querySelector("#consumable-detail-view .detail-grid");
+    const div = document.createElement("div");
+    div.innerHTML = `
+      <span class="label">Needs Order</span>
+      <label class="order-flag" style="margin-top:0.3rem;">
+        <input type="checkbox" id="detail-needs-order" />
+        Flag for ordering
+      </label>`;
+    grid.appendChild(div);
+    orderBox = document.getElementById("detail-needs-order");
+  }
+  orderBox.checked = !!item.needsOrder;
+  orderBox.onchange = async () => {
+    try {
+      await db.collection("users").doc(currentUser.uid).collection("consumables").doc(currentConsumableId).update({
+        needsOrder: orderBox.checked,
+      });
+      await loadConsumables();
+      openConsumableDetail(currentConsumableId);
+    } catch (err) {
+      alert("Failed: " + err.message);
+      orderBox.checked = !orderBox.checked;
+    }
+  };
 
   // Hide all forms
   ["add-stock-form", "open-box-form", "use-stock-form", "adjust-stock-form"].forEach((fid) => {

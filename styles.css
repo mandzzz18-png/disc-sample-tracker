@@ -393,11 +393,22 @@ main {
   color: var(--primary);
 }
 
-.disc-total span {
+.order-flag {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
   font-size: 0.75rem;
-  font-weight: 400;
   color: var(--text-muted);
-  display: block;
+  cursor: pointer;
+  margin-bottom: 0.4rem;
+  user-select: none;
+}
+
+.order-flag input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--warning);
+  cursor: pointer;
 }
 
 .badge {
