@@ -1,5 +1,5 @@
 // Simple service worker for offline caching of the app shell
-const CACHE_NAME = "disc-tracker-v5";
+const CACHE_NAME = "disc-tracker-v7";
 const urlsToCache = [
   "./",
   "./index.html",

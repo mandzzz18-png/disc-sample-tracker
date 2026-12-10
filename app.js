@@ -300,6 +300,44 @@ document.getElementById("new-disc-form").addEventListener("submit", async (e) =>
 
   if (!type || !startDate) return;
 
+  // Mapping of disc type → consumable name + units per box
+  const discToConsumable = {
+    "220": { name: "220-Disc", qty: 1 },
+    "600": { name: "600-Disc", qty: 1 },
+    "1200": { name: "1200-Disc", qty: 1 },
+    "Largo": { name: "Largo-Disc", qty: 2 },
+    "DAC": { name: "Dac-Disc (Mag-Ramda)", qty: 5 },
+    "DUR": { name: "Dur-Disc (Mag-Silk)", qty: 5 },
+  };
+
+  const mapping = discToConsumable[type];
+  let consumableUpdate = null;
+
+  if (mapping) {
+    const consumable = consumables.find((c) => c.name === mapping.name);
+    if (consumable) {
+      const currentQty = consumable.quantity || 0;
+      if (currentQty < mapping.qty) {
+        if (!confirm(`Not enough ${mapping.name} in stock (${currentQty} available, need ${mapping.qty}). Create disc anyway?`)) {
+          return;
+        }
+      }
+      const newQty = Math.max(0, currentQty - mapping.qty);
+      const tx = {
+        date: startDate,
+        type: "use",
+        amount: mapping.qty,
+        notes: `Opened new ${type} disc`,
+        createdAt: new Date().toISOString(),
+      };
+      consumableUpdate = {
+        id: consumable.id,
+        quantity: newQty,
+        transactions: [...(consumable.transactions || []), tx],
+      };
+    }
+  }
+
   const minOrder = discs.length > 0 ? Math.min(...discs.map((d) => d.order)) : 1;
   const newOrder = minOrder - 1;
 
@@ -315,11 +353,26 @@ document.getElementById("new-disc-form").addEventListener("submit", async (e) =>
   };
 
   try {
+    // Create the disc
     await db
       .collection("users")
       .doc(currentUser.uid)
       .collection("discs")
       .add(newDisc);
+
+    // Deduct from consumable if applicable
+    if (consumableUpdate) {
+      await db
+        .collection("users")
+        .doc(currentUser.uid)
+        .collection("consumables")
+        .doc(consumableUpdate.id)
+        .update({
+          quantity: consumableUpdate.quantity,
+          transactions: consumableUpdate.transactions,
+        });
+      await loadConsumables();
+    }
 
     await loadDiscs();
     showView("disc-list-view");
