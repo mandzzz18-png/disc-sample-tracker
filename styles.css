@@ -102,68 +102,69 @@ header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.65rem 1rem;
+  padding: 0.5rem 1rem;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
   z-index: 10;
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 
 .header-left {
   display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
+  flex-direction: column;
+  gap: 0.05rem;
   min-width: 0;
   overflow: hidden;
 }
 
 .header-left h1 {
-  font-size: 1.15rem;
+  font-size: 1.1rem;
+  line-height: 1.25;
   white-space: nowrap;
+  margin: 0;
 }
 
 .user-email {
-  font-size: 0.7rem;
+  font-size: 0.62rem;
   color: var(--text-muted);
-  opacity: 0.7;
+  opacity: 0.5;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 140px;
+  max-width: 200px;
+  line-height: 1.2;
 }
 
 .header-right {
   display: flex;
   gap: 0.35rem;
   flex-shrink: 0;
+  align-items: center;
 }
 
-/* Compact header action buttons */
-.header-right .btn {
-  padding: 0.3rem 0.55rem;
-  font-size: 0.75rem;
-  font-weight: 500;
+.btn-header {
   background: transparent;
   border: 1px solid var(--border);
   color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 500;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
-.header-right .btn:hover {
+.btn-header:hover {
   background: var(--surface-2);
   color: var(--text);
-  transform: none;
+  border-color: var(--text-muted);
 }
 
-.header-right .btn.secondary {
-  background: transparent;
-  border-color: var(--border);
-  color: var(--text-muted);
-}
-
-.header-right #logout-btn {
-  color: var(--text-muted);
+.btn-header:active {
+  transform: scale(0.97);
 }
 
 /* ========== Main ========== */
@@ -572,7 +573,7 @@ tr.run-detail td:first-child {
 /* ========== Responsive ========== */
 @media (max-width: 600px) {
   header {
-    padding: 0.55rem 0.85rem;
+    padding: 0.45rem 0.85rem;
   }
 
   .header-left h1 {
@@ -580,13 +581,13 @@ tr.run-detail td:first-child {
   }
 
   .user-email {
-    max-width: 90px;
-    font-size: 0.65rem;
+    max-width: 120px;
+    font-size: 0.6rem;
   }
 
-  .header-right .btn {
-    padding: 0.25rem 0.45rem;
-    font-size: 0.7rem;
+  .btn-header {
+    padding: 0.22rem 0.4rem;
+    font-size: 0.65rem;
   }
 
   .detail-grid {
