@@ -167,6 +167,44 @@ header {
   transform: scale(0.97);
 }
 
+/* ========== Main Tabs ========== */
+.main-tabs {
+  display: flex;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 48px;
+  z-index: 9;
+}
+
+.main-tab {
+  flex: 1;
+  padding: 0.75rem 1rem;
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.main-tab.active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.main-tab:hover:not(.active) {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.tab-content {
+  /* managed by JS */
+}
+
 /* ========== Main ========== */
 main {
   max-width: 800px;
@@ -180,10 +218,16 @@ main {
   align-items: center;
   margin-bottom: 1.25rem;
   gap: 1rem;
+  flex-wrap: wrap;
 }
 
 .section-header h2 {
   font-size: 1.35rem;
+}
+
+.header-actions {
+  display: flex;
+  gap: 0.5rem;
 }
 
 /* ========== Buttons ========== */
@@ -236,11 +280,12 @@ main {
   margin-top: 0.5rem;
 }
 
-/* ========== Tabs ========== */
+/* ========== Tabs (filters) ========== */
 .filter-tabs {
   display: flex;
   gap: 0.5rem;
   margin-bottom: 1.25rem;
+  flex-wrap: wrap;
 }
 
 .tab {
@@ -259,7 +304,7 @@ main {
   color: white;
 }
 
-/* ========== Disc List ========== */
+/* ========== Disc / Consumable List ========== */
 .disc-list {
   display: flex;
   flex-direction: column;
@@ -282,6 +327,10 @@ main {
 .disc-card:hover {
   background: var(--surface-2);
   border-color: var(--border);
+}
+
+.disc-card.low-stock {
+  border-left: 4px solid var(--warning);
 }
 
 .disc-reorder {
@@ -370,10 +419,31 @@ main {
   color: var(--text-muted);
 }
 
+.badge.low {
+  background: rgba(245, 158, 11, 0.25);
+  color: var(--warning);
+}
+
+.badge.ok {
+  background: rgba(34, 197, 94, 0.2);
+  color: var(--success);
+}
+
 .empty-state {
   text-align: center;
   padding: 3rem 1rem;
   color: var(--text-muted);
+}
+
+.summary-bar {
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid var(--warning);
+  color: var(--warning);
+  padding: 0.6rem 1rem;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+  font-weight: 500;
 }
 
 /* ========== Forms ========== */
@@ -421,6 +491,28 @@ main {
 
 .form-actions .btn {
   flex: 1;
+}
+
+.inline-edit {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.25rem;
+}
+
+.inline-edit input {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+.unit-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-left: 0.3rem;
 }
 
 /* ========== Detail View ========== */
@@ -600,5 +692,9 @@ tr.run-detail td:first-child {
 
   .detail-actions .btn {
     width: 100%;
+  }
+
+  .main-tabs {
+    top: 46px;
   }
 }

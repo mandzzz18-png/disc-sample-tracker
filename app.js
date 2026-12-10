@@ -1,11 +1,38 @@
 // ============================================================
-// Disc Sample Tracker - Main Application Logic
+// Disc Sample Tracker + Consumables Monitor
 // ============================================================
 
 let currentUser = null;
 let discs = [];
+let consumables = [];
 let currentDiscId = null;
+let currentConsumableId = null;
 let currentFilter = "active";
+let currentCFilter = "all";
+let currentMainTab = "discs";
+
+const CONSUMABLE_NAMES = [
+  "EpoFix Resin",
+  "Hardener",
+  "220-Disc",
+  "600-Disc",
+  "1200-Disc",
+  "Largo-Disc",
+  "Dac-Disc (Mag-Ramda)",
+  "Dur-Disc (Mag-Silk)",
+  "Licone Oil",
+  "Coating Graphite Sticks",
+  "Largo-Suspension",
+  "Dac-Suspension",
+  "Dur-Suspension",
+  "10mm Bottles",
+  "15mm Bottles",
+  "2ml Syringe",
+  "5ml Syringe",
+  "10ml Syringe",
+  "Electric Mixer (Fine Prep)",
+  "Skewers (Sticks)"
+];
 
 // ---------- Auth ----------
 auth.onAuthStateChanged((user) => {
@@ -15,6 +42,7 @@ auth.onAuthStateChanged((user) => {
     document.getElementById("main-screen").classList.remove("hidden");
     document.getElementById("user-email").textContent = user.email;
     loadDiscs();
+    loadConsumables();
   } else {
     currentUser = null;
     document.getElementById("auth-screen").classList.remove("hidden");
@@ -72,12 +100,30 @@ function showAuthError(msg) {
   el.classList.remove("hidden");
 }
 
-// ---------- Data Loading ----------
+// ---------- Main Tabs ----------
+document.querySelectorAll(".main-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".main-tab").forEach((t) => t.classList.remove("active"));
+    tab.classList.add("active");
+    currentMainTab = tab.dataset.tab;
+
+    document.getElementById("discs-tab").classList.toggle("hidden", currentMainTab !== "discs");
+    document.getElementById("consumables-tab").classList.toggle("hidden", currentMainTab !== "consumables");
+
+    // Reset sub-views when switching
+    if (currentMainTab === "discs") {
+      showView("disc-list-view");
+    } else {
+      showConsumableView("consumables-list-view");
+    }
+  });
+});
+
+// ---------- Data Loading - Discs ----------
 async function loadDiscs() {
   if (!currentUser) return;
 
   try {
-    // Load without orderBy so we can sort client-side by our custom order field
     const snapshot = await db
       .collection("users")
       .doc(currentUser.uid)
@@ -89,7 +135,6 @@ async function loadDiscs() {
       ...doc.data(),
     }));
 
-    // Ensure runs are sorted by date + migrate missing order values
     let needsOrderMigration = false;
     discs.forEach((d, idx) => {
       if (d.runs && Array.isArray(d.runs)) {
@@ -98,16 +143,13 @@ async function loadDiscs() {
         d.runs = [];
       }
       if (typeof d.order !== "number") {
-        // Temporary order based on startDate (newest first)
         d.order = d.startDate ? new Date(d.startDate).getTime() : Date.now() - idx;
         needsOrderMigration = true;
       }
     });
 
-    // Sort by order ascending (lower number = higher in list)
     discs.sort((a, b) => a.order - b.order);
 
-    // If any discs were missing order, write the sequential values back
     if (needsOrderMigration) {
       await Promise.all(
         discs.map((d, i) => {
@@ -150,8 +192,7 @@ function renderDiscList() {
   }
 
   container.innerHTML = filtered
-    .map((d, indexInFiltered) => {
-      // Find real index in the full discs array for up/down logic
+    .map((d) => {
       const realIndex = discs.findIndex((x) => x.id === d.id);
       const isFirst = realIndex === 0;
       const isLast = realIndex === discs.length - 1;
@@ -177,7 +218,6 @@ function renderDiscList() {
     })
     .join("");
 
-  // Click handlers for opening detail (ignore clicks on reorder buttons)
   container.querySelectorAll(".disc-card").forEach((card) => {
     card.addEventListener("click", (e) => {
       if (e.target.closest(".btn-reorder")) return;
@@ -185,7 +225,6 @@ function renderDiscList() {
     });
   });
 
-  // Reorder buttons
   container.querySelectorAll(".move-up").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -207,14 +246,12 @@ async function moveDisc(id, direction) {
   const newIndex = index + direction;
   if (newIndex < 0 || newIndex >= discs.length) return;
 
-  // Swap order values
   const a = discs[index];
   const b = discs[newIndex];
   const tempOrder = a.order;
   a.order = b.order;
   b.order = tempOrder;
 
-  // Swap positions in the local array
   discs[index] = b;
   discs[newIndex] = a;
 
@@ -227,15 +264,15 @@ async function moveDisc(id, direction) {
   } catch (err) {
     console.error(err);
     alert("Failed to reorder: " + err.message);
-    // Reload to restore correct state
     await loadDiscs();
   }
 }
 
-// Filter tabs
 document.querySelectorAll(".filter-tabs .tab").forEach((tab) => {
   tab.addEventListener("click", () => {
-    document.querySelectorAll(".filter-tabs .tab").forEach((t) => t.classList.remove("active"));
+    // Only handle disc filters when on discs tab
+    if (currentMainTab !== "discs") return;
+    document.querySelectorAll("#discs-tab .filter-tabs .tab").forEach((t) => t.classList.remove("active"));
     tab.classList.add("active");
     currentFilter = tab.dataset.filter;
     renderDiscList();
@@ -245,7 +282,6 @@ document.querySelectorAll(".filter-tabs .tab").forEach((tab) => {
 // ---------- New Disc ----------
 document.getElementById("new-disc-btn").addEventListener("click", () => {
   showView("new-disc-view");
-  // Default start date to today
   document.getElementById("start-date").value = todayISO();
   document.getElementById("disc-type").value = "";
   document.getElementById("disc-comments").value = "";
@@ -264,7 +300,6 @@ document.getElementById("new-disc-form").addEventListener("submit", async (e) =>
 
   if (!type || !startDate) return;
 
-  // New discs go to the top (lowest order number)
   const minOrder = discs.length > 0 ? Math.min(...discs.map((d) => d.order)) : 1;
   const newOrder = minOrder - 1;
 
@@ -315,7 +350,6 @@ function openDiscDetail(id) {
     commentsBox.classList.add("hidden");
   }
 
-  // Show/hide discard button
   const discardBtn = document.getElementById("discard-btn");
   if (disc.status === "active") {
     discardBtn.classList.remove("hidden");
@@ -323,7 +357,6 @@ function openDiscDetail(id) {
     discardBtn.classList.add("hidden");
   }
 
-  // Hide add-run form
   document.getElementById("add-run-form").classList.add("hidden");
 
   renderRunsTable(disc);
@@ -344,14 +377,12 @@ function renderRunsTable(disc) {
     return;
   }
 
-  // Group runs by date
   const groups = {};
   runs.forEach((run, index) => {
     if (!groups[run.date]) groups[run.date] = [];
     groups[run.date].push({ ...run, originalIndex: index });
   });
 
-  // Sort dates oldest → newest
   const sortedDates = Object.keys(groups).sort();
 
   let cumulative = 0;
@@ -362,7 +393,6 @@ function renderRunsTable(disc) {
     const dayTotal = dayRuns.reduce((sum, r) => sum + r.samples, 0);
     cumulative += dayTotal;
 
-    // Daily summary row
     html += `
       <tr class="day-summary">
         <td><strong>${formatDate(date)}</strong></td>
@@ -372,7 +402,6 @@ function renderRunsTable(disc) {
         <td></td>
       </tr>`;
 
-    // Individual runs under the day
     dayRuns.forEach((run) => {
       html += `
         <tr class="run-detail" data-index="${run.originalIndex}">
@@ -390,7 +419,6 @@ function renderRunsTable(disc) {
 
   tbody.innerHTML = html;
 
-  // Attach event listeners for edit / delete
   tbody.querySelectorAll(".edit-run").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -420,7 +448,7 @@ async function editRun(index) {
     run.samples
   );
 
-  if (newSamples === null) return; // cancelled
+  if (newSamples === null) return;
 
   const samples = parseInt(newSamples, 10);
   if (isNaN(samples) || samples < 1 || samples > 6) {
@@ -517,7 +545,7 @@ document.getElementById("save-run-btn").addEventListener("click", async () => {
       });
 
     await loadDiscs();
-    openDiscDetail(currentDiscId); // refresh view
+    openDiscDetail(currentDiscId);
     document.getElementById("add-run-form").classList.add("hidden");
   } catch (err) {
     console.error(err);
@@ -548,7 +576,7 @@ document.getElementById("discard-btn").addEventListener("click", async () => {
   }
 });
 
-// ---------- Export ----------
+// ---------- Export Discs ----------
 document.getElementById("export-disc-btn").addEventListener("click", () => {
   const disc = discs.find((d) => d.id === currentDiscId);
   if (!disc) return;
@@ -633,6 +661,420 @@ function exportAllToExcel() {
   XLSX.writeFile(wb, `disc-tracker-export-${todayISO()}.xlsx`);
 }
 
+// ============================================================
+// CONSUMABLES
+// ============================================================
+
+async function loadConsumables() {
+  if (!currentUser) return;
+
+  try {
+    const snapshot = await db
+      .collection("users")
+      .doc(currentUser.uid)
+      .collection("consumables")
+      .get();
+
+    consumables = snapshot.docs.map((doc) => ({
+      id: doc.id,
+      ...doc.data(),
+    }));
+
+    // Seed if empty
+    if (consumables.length === 0) {
+      await seedConsumables();
+      return; // seed reloads
+    }
+
+    // Sort by name
+    consumables.sort((a, b) => a.name.localeCompare(b.name));
+
+    renderConsumablesList();
+  } catch (err) {
+    console.error("Error loading consumables:", err);
+    alert("Failed to load consumables.");
+  }
+}
+
+async function seedConsumables() {
+  if (!confirm("This will create the standard consumables list with 0 stock. Continue?")) return;
+
+  try {
+    const batch = db.batch();
+    const col = db.collection("users").doc(currentUser.uid).collection("consumables");
+
+    CONSUMABLE_NAMES.forEach((name) => {
+      const ref = col.doc();
+      batch.set(ref, {
+        name,
+        quantity: 0,
+        unit: "",
+        lowThreshold: 2,
+        transactions: [],
+        createdAt: new Date().toISOString(),
+      });
+    });
+
+    await batch.commit();
+    await loadConsumables();
+  } catch (err) {
+    console.error(err);
+    alert("Failed to seed consumables: " + err.message);
+  }
+}
+
+document.getElementById("seed-consumables-btn").addEventListener("click", async () => {
+  if (!confirm("This will DELETE all existing consumable data and recreate the standard list. Continue?")) return;
+
+  try {
+    // Delete existing
+    const snapshot = await db.collection("users").doc(currentUser.uid).collection("consumables").get();
+    const batch = db.batch();
+    snapshot.docs.forEach((doc) => batch.delete(doc.ref));
+    await batch.commit();
+
+    // Reseed
+    await seedConsumables();
+  } catch (err) {
+    console.error(err);
+    alert("Failed to reset: " + err.message);
+  }
+});
+
+function renderConsumablesList() {
+  const container = document.getElementById("consumables-list");
+  let filtered = consumables;
+
+  if (currentCFilter === "low") {
+    filtered = consumables.filter((c) => (c.quantity || 0) <= (c.lowThreshold || 0));
+  }
+
+  const lowCount = consumables.filter((c) => (c.quantity || 0) <= (c.lowThreshold || 0)).length;
+  const summary = document.getElementById("consumables-summary");
+  document.getElementById("low-stock-count").textContent = lowCount;
+  summary.classList.toggle("hidden", lowCount === 0);
+
+  if (filtered.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <p>No ${currentCFilter === "low" ? "low stock " : ""}consumables.</p>
+        ${consumables.length === 0 ? '<p style="margin-top:0.5rem;font-size:0.9rem;">Use "Reset List" to load the standard items.</p>' : ""}
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = filtered
+    .map((c) => {
+      const qty = c.quantity || 0;
+      const thresh = c.lowThreshold || 0;
+      const isLow = qty <= thresh;
+      const unit = c.unit ? ` ${escapeHtml(c.unit)}` : "";
+
+      return `
+      <div class="disc-card ${isLow ? "low-stock" : ""}" data-id="${c.id}">
+        <div class="disc-card-left">
+          <h3>${escapeHtml(c.name)}</h3>
+          <div class="disc-meta">
+            Threshold: ${thresh}${unit}
+          </div>
+          <span class="badge ${isLow ? "low" : "ok"}">${isLow ? "Low Stock" : "OK"}</span>
+        </div>
+        <div class="disc-card-right">
+          <div class="disc-total">${qty}<span>${unit || "units"}</span></div>
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  container.querySelectorAll(".disc-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      openConsumableDetail(card.dataset.id);
+    });
+  });
+}
+
+// Consumable filter tabs
+document.querySelectorAll("#consumables-tab .filter-tabs .tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("#consumables-tab .filter-tabs .tab").forEach((t) => t.classList.remove("active"));
+    tab.classList.add("active");
+    currentCFilter = tab.dataset.cfilter;
+    renderConsumablesList();
+  });
+});
+
+function showConsumableView(viewId) {
+  ["consumables-list-view", "consumable-detail-view"].forEach((id) => {
+    document.getElementById(id).classList.add("hidden");
+  });
+  document.getElementById(viewId).classList.remove("hidden");
+}
+
+function openConsumableDetail(id) {
+  currentConsumableId = id;
+  const item = consumables.find((c) => c.id === id);
+  if (!item) return;
+
+  document.getElementById("consumable-detail-title").textContent = item.name;
+  document.getElementById("consumable-qty").textContent = item.quantity || 0;
+  document.getElementById("consumable-unit").textContent = item.unit || "";
+  document.getElementById("threshold-input").value = item.lowThreshold || 0;
+  document.getElementById("unit-input").value = item.unit || "";
+
+  const isLow = (item.quantity || 0) <= (item.lowThreshold || 0);
+  const statusEl = document.getElementById("consumable-status");
+  statusEl.textContent = isLow ? "Low Stock" : "OK";
+  statusEl.className = `value badge ${isLow ? "low" : "ok"}`;
+
+  // Hide all forms
+  ["add-stock-form", "open-box-form", "use-stock-form", "adjust-stock-form"].forEach((fid) => {
+    document.getElementById(fid).classList.add("hidden");
+  });
+
+  renderTransactions(item);
+  showConsumableView("consumable-detail-view");
+}
+
+document.getElementById("back-from-consumable").addEventListener("click", () => {
+  currentConsumableId = null;
+  showConsumableView("consumables-list-view");
+});
+
+function renderTransactions(item) {
+  const tbody = document.getElementById("transactions-tbody");
+  const txs = [...(item.transactions || [])].sort((a, b) => b.date.localeCompare(a.date));
+
+  if (txs.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:1.5rem;">No history yet.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = txs
+    .map((tx) => {
+      const sign = tx.type === "use" ? "-" : tx.type === "adjust" ? "" : "+";
+      const amountStr = tx.type === "adjust" ? `${tx.amount}` : `${sign}${tx.amount}`;
+      return `
+        <tr>
+          <td>${formatDate(tx.date)}</td>
+          <td>${escapeHtml(tx.type)}</td>
+          <td>${amountStr}</td>
+          <td>${escapeHtml(tx.notes || "—")}</td>
+        </tr>`;
+    })
+    .join("");
+}
+
+// Threshold & Unit save
+document.getElementById("save-threshold-btn").addEventListener("click", async () => {
+  const item = consumables.find((c) => c.id === currentConsumableId);
+  if (!item) return;
+  const val = parseInt(document.getElementById("threshold-input").value, 10);
+  if (isNaN(val) || val < 0) {
+    alert("Enter a valid threshold (≥ 0).");
+    return;
+  }
+  try {
+    await db.collection("users").doc(currentUser.uid).collection("consumables").doc(currentConsumableId).update({
+      lowThreshold: val,
+    });
+    await loadConsumables();
+    openConsumableDetail(currentConsumableId);
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+});
+
+document.getElementById("save-unit-btn").addEventListener("click", async () => {
+  const item = consumables.find((c) => c.id === currentConsumableId);
+  if (!item) return;
+  const unit = document.getElementById("unit-input").value.trim();
+  try {
+    await db.collection("users").doc(currentUser.uid).collection("consumables").doc(currentConsumableId).update({
+      unit,
+    });
+    await loadConsumables();
+    openConsumableDetail(currentConsumableId);
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+});
+
+// Form toggles
+document.getElementById("add-stock-btn").addEventListener("click", () => {
+  hideAllTxForms();
+  document.getElementById("add-stock-form").classList.remove("hidden");
+  document.getElementById("add-date").value = todayISO();
+  document.getElementById("add-qty").value = "";
+  document.getElementById("add-notes").value = "";
+});
+
+document.getElementById("open-box-btn").addEventListener("click", () => {
+  hideAllTxForms();
+  document.getElementById("open-box-form").classList.remove("hidden");
+  document.getElementById("open-date").value = todayISO();
+  document.getElementById("open-qty").value = "";
+  document.getElementById("open-notes").value = "";
+});
+
+document.getElementById("use-stock-btn").addEventListener("click", () => {
+  hideAllTxForms();
+  document.getElementById("use-stock-form").classList.remove("hidden");
+  document.getElementById("use-date").value = todayISO();
+  document.getElementById("use-qty").value = "";
+  document.getElementById("use-notes").value = "";
+});
+
+document.getElementById("adjust-stock-btn").addEventListener("click", () => {
+  hideAllTxForms();
+  document.getElementById("adjust-stock-form").classList.remove("hidden");
+  document.getElementById("adjust-date").value = todayISO();
+  const item = consumables.find((c) => c.id === currentConsumableId);
+  document.getElementById("adjust-qty").value = item ? item.quantity || 0 : 0;
+  document.getElementById("adjust-notes").value = "";
+});
+
+document.querySelectorAll(".cancel-form").forEach((btn) => {
+  btn.addEventListener("click", hideAllTxForms);
+});
+
+function hideAllTxForms() {
+  ["add-stock-form", "open-box-form", "use-stock-form", "adjust-stock-form"].forEach((id) => {
+    document.getElementById(id).classList.add("hidden");
+  });
+}
+
+// Save transactions
+document.getElementById("save-add-btn").addEventListener("click", async () => {
+  await saveTransaction("add", "add-qty", "add-date", "add-notes");
+});
+
+document.getElementById("save-open-btn").addEventListener("click", async () => {
+  await saveTransaction("open", "open-qty", "open-date", "open-notes");
+});
+
+document.getElementById("save-use-btn").addEventListener("click", async () => {
+  await saveTransaction("use", "use-qty", "use-date", "use-notes");
+});
+
+document.getElementById("save-adjust-btn").addEventListener("click", async () => {
+  const item = consumables.find((c) => c.id === currentConsumableId);
+  if (!item) return;
+  const newQty = parseInt(document.getElementById("adjust-qty").value, 10);
+  const date = document.getElementById("adjust-date").value;
+  const notes = document.getElementById("adjust-notes").value.trim();
+
+  if (isNaN(newQty) || newQty < 0 || !date) {
+    alert("Enter a valid quantity and date.");
+    return;
+  }
+
+  const delta = newQty - (item.quantity || 0);
+  const tx = {
+    date,
+    type: "adjust",
+    amount: newQty,
+    delta,
+    notes,
+    createdAt: new Date().toISOString(),
+  };
+
+  const updatedTx = [...(item.transactions || []), tx];
+
+  try {
+    await db.collection("users").doc(currentUser.uid).collection("consumables").doc(currentConsumableId).update({
+      quantity: newQty,
+      transactions: updatedTx,
+    });
+    await loadConsumables();
+    openConsumableDetail(currentConsumableId);
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+});
+
+async function saveTransaction(type, qtyId, dateId, notesId) {
+  const item = consumables.find((c) => c.id === currentConsumableId);
+  if (!item) return;
+
+  const amount = parseInt(document.getElementById(qtyId).value, 10);
+  const date = document.getElementById(dateId).value;
+  const notes = document.getElementById(notesId).value.trim();
+
+  if (isNaN(amount) || amount < 1 || !date) {
+    alert("Enter a valid quantity (≥ 1) and date.");
+    return;
+  }
+
+  let newQty = item.quantity || 0;
+  if (type === "add" || type === "open") {
+    newQty += amount;
+  } else if (type === "use") {
+    if (amount > newQty) {
+      alert("Cannot use more than current stock.");
+      return;
+    }
+    newQty -= amount;
+  }
+
+  const tx = {
+    date,
+    type,
+    amount,
+    notes,
+    createdAt: new Date().toISOString(),
+  };
+
+  const updatedTx = [...(item.transactions || []), tx];
+
+  try {
+    await db.collection("users").doc(currentUser.uid).collection("consumables").doc(currentConsumableId).update({
+      quantity: newQty,
+      transactions: updatedTx,
+    });
+    await loadConsumables();
+    openConsumableDetail(currentConsumableId);
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+// Export consumables
+document.getElementById("export-consumables-btn").addEventListener("click", () => {
+  if (consumables.length === 0) {
+    alert("No consumables to export.");
+    return;
+  }
+
+  const rows = [
+    ["Consumables Stock Export"],
+    ["Exported", new Date().toISOString()],
+    [],
+    ["Name", "Current Qty", "Unit", "Low Threshold", "Status", "Last Transaction Date", "Last Type", "Last Amount", "Last Notes"],
+  ];
+
+  consumables.forEach((c) => {
+    const txs = c.transactions || [];
+    const last = txs.length > 0 ? txs[txs.length - 1] : null;
+    const isLow = (c.quantity || 0) <= (c.lowThreshold || 0);
+    rows.push([
+      c.name,
+      c.quantity || 0,
+      c.unit || "",
+      c.lowThreshold || 0,
+      isLow ? "LOW" : "OK",
+      last ? last.date : "",
+      last ? last.type : "",
+      last ? last.amount : "",
+      last ? last.notes || "" : "",
+    ]);
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Consumables");
+  XLSX.writeFile(wb, `consumables-export-${todayISO()}.xlsx`);
+});
+
 // ---------- Helpers ----------
 function showView(viewId) {
   ["disc-list-view", "new-disc-view", "disc-detail-view"].forEach((id) => {
@@ -654,8 +1096,8 @@ function formatDate(iso) {
 function escapeHtml(str) {
   if (!str) return "";
   return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/&/g, "&")
+    .replace(/</g, "<")
+    .replace(/>/g, ">")
+    .replace(/"/g, """);
 }
