@@ -233,11 +233,51 @@ main {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.75rem;
 }
 
 .disc-card:hover {
   background: var(--surface-2);
   border-color: var(--border);
+}
+
+.disc-reorder {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  flex-shrink: 0;
+}
+
+.btn-reorder {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  width: 28px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 1;
+}
+
+.btn-reorder:hover:not(:disabled) {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: white;
+}
+
+.btn-reorder:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.disc-card-left {
+  flex: 1;
+  min-width: 0;
 }
 
 .disc-card-left h3 {
@@ -252,6 +292,7 @@ main {
 
 .disc-card-right {
   text-align: right;
+  flex-shrink: 0;
 }
 
 .disc-total {
@@ -458,26 +499,32 @@ tr.run-detail td:first-child {
 
 .actions-cell {
   white-space: nowrap;
+  min-width: 110px;
 }
 
-.btn-icon {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  font-size: 1rem;
-  cursor: pointer;
-  padding: 0.25rem 0.4rem;
-  border-radius: 4px;
-  line-height: 1;
-}
-
-.btn-icon:hover {
+.btn-action {
   background: var(--surface-2);
+  border: 1px solid var(--border);
   color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.3rem 0.55rem;
+  border-radius: 6px;
+  line-height: 1;
+  margin-right: 0.25rem;
 }
 
-.btn-icon.delete-run:hover {
-  color: var(--danger);
+.btn-action:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: white;
+}
+
+.btn-action.delete-run:hover {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: white;
 }
 
 /* ========== Responsive ========== */

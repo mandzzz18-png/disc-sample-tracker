@@ -77,11 +77,11 @@ async function loadDiscs() {
   if (!currentUser) return;
 
   try {
+    // Load without orderBy so we can sort client-side by our custom order field
     const snapshot = await db
       .collection("users")
       .doc(currentUser.uid)
       .collection("discs")
-      .orderBy("startDate", "desc")
       .get();
 
     discs = snapshot.docs.map((doc) => ({
@@ -89,14 +89,38 @@ async function loadDiscs() {
       ...doc.data(),
     }));
 
-    // Ensure runs are sorted by date
-    discs.forEach((d) => {
+    // Ensure runs are sorted by date + migrate missing order values
+    let needsOrderMigration = false;
+    discs.forEach((d, idx) => {
       if (d.runs && Array.isArray(d.runs)) {
         d.runs.sort((a, b) => a.date.localeCompare(b.date));
       } else {
         d.runs = [];
       }
+      if (typeof d.order !== "number") {
+        // Temporary order based on startDate (newest first)
+        d.order = d.startDate ? new Date(d.startDate).getTime() : Date.now() - idx;
+        needsOrderMigration = true;
+      }
     });
+
+    // Sort by order ascending (lower number = higher in list)
+    discs.sort((a, b) => a.order - b.order);
+
+    // If any discs were missing order, write the sequential values back
+    if (needsOrderMigration) {
+      await Promise.all(
+        discs.map((d, i) => {
+          d.order = i + 1;
+          return db
+            .collection("users")
+            .doc(currentUser.uid)
+            .collection("discs")
+            .doc(d.id)
+            .update({ order: d.order });
+        })
+      );
+    }
 
     renderDiscList();
   } catch (err) {
@@ -126,9 +150,18 @@ function renderDiscList() {
   }
 
   container.innerHTML = filtered
-    .map(
-      (d) => `
+    .map((d, indexInFiltered) => {
+      // Find real index in the full discs array for up/down logic
+      const realIndex = discs.findIndex((x) => x.id === d.id);
+      const isFirst = realIndex === 0;
+      const isLast = realIndex === discs.length - 1;
+
+      return `
     <div class="disc-card" data-id="${d.id}">
+      <div class="disc-reorder">
+        <button class="btn-reorder move-up" data-id="${d.id}" title="Move up" ${isFirst ? "disabled" : ""}>▲</button>
+        <button class="btn-reorder move-down" data-id="${d.id}" title="Move down" ${isLast ? "disabled" : ""}>▼</button>
+      </div>
       <div class="disc-card-left">
         <h3>${escapeHtml(d.type)}</h3>
         <div class="disc-meta">
@@ -140,16 +173,63 @@ function renderDiscList() {
       <div class="disc-card-right">
         <div class="disc-total">${d.totalSamples || 0}<span>samples</span></div>
       </div>
-    </div>`
-    )
+    </div>`;
+    })
     .join("");
 
-  // Click handlers
+  // Click handlers for opening detail (ignore clicks on reorder buttons)
   container.querySelectorAll(".disc-card").forEach((card) => {
-    card.addEventListener("click", () => {
+    card.addEventListener("click", (e) => {
+      if (e.target.closest(".btn-reorder")) return;
       openDiscDetail(card.dataset.id);
     });
   });
+
+  // Reorder buttons
+  container.querySelectorAll(".move-up").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      moveDisc(btn.dataset.id, -1);
+    });
+  });
+  container.querySelectorAll(".move-down").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      moveDisc(btn.dataset.id, 1);
+    });
+  });
+}
+
+async function moveDisc(id, direction) {
+  const index = discs.findIndex((d) => d.id === id);
+  if (index === -1) return;
+
+  const newIndex = index + direction;
+  if (newIndex < 0 || newIndex >= discs.length) return;
+
+  // Swap order values
+  const a = discs[index];
+  const b = discs[newIndex];
+  const tempOrder = a.order;
+  a.order = b.order;
+  b.order = tempOrder;
+
+  // Swap positions in the local array
+  discs[index] = b;
+  discs[newIndex] = a;
+
+  try {
+    await Promise.all([
+      db.collection("users").doc(currentUser.uid).collection("discs").doc(a.id).update({ order: a.order }),
+      db.collection("users").doc(currentUser.uid).collection("discs").doc(b.id).update({ order: b.order }),
+    ]);
+    renderDiscList();
+  } catch (err) {
+    console.error(err);
+    alert("Failed to reorder: " + err.message);
+    // Reload to restore correct state
+    await loadDiscs();
+  }
 }
 
 // Filter tabs
@@ -184,6 +264,10 @@ document.getElementById("new-disc-form").addEventListener("submit", async (e) =>
 
   if (!type || !startDate) return;
 
+  // New discs go to the top (lowest order number)
+  const minOrder = discs.length > 0 ? Math.min(...discs.map((d) => d.order)) : 1;
+  const newOrder = minOrder - 1;
+
   const newDisc = {
     type,
     startDate,
@@ -191,6 +275,7 @@ document.getElementById("new-disc-form").addEventListener("submit", async (e) =>
     status: "active",
     totalSamples: 0,
     runs: [],
+    order: newOrder,
     createdAt: new Date().toISOString(),
   };
 
@@ -296,8 +381,8 @@ function renderRunsTable(disc) {
           <td></td>
           <td>${escapeHtml(run.comments || "—")}</td>
           <td class="actions-cell">
-            <button class="btn-icon edit-run" title="Edit">✎</button>
-            <button class="btn-icon delete-run" title="Delete">✕</button>
+            <button class="btn-action edit-run" title="Edit samples">Edit</button>
+            <button class="btn-action delete-run" title="Delete this run">Del</button>
           </td>
         </tr>`;
     });
@@ -308,6 +393,7 @@ function renderRunsTable(disc) {
   // Attach event listeners for edit / delete
   tbody.querySelectorAll(".edit-run").forEach((btn) => {
     btn.addEventListener("click", (e) => {
+      e.stopPropagation();
       const row = e.target.closest("tr");
       const index = parseInt(row.dataset.index, 10);
       editRun(index);
@@ -316,6 +402,7 @@ function renderRunsTable(disc) {
 
   tbody.querySelectorAll(".delete-run").forEach((btn) => {
     btn.addEventListener("click", (e) => {
+      e.stopPropagation();
       const row = e.target.closest("tr");
       const index = parseInt(row.dataset.index, 10);
       deleteRun(index);
@@ -328,7 +415,10 @@ async function editRun(index) {
   if (!disc || !disc.runs[index]) return;
 
   const run = disc.runs[index];
-  const newSamples = prompt(`Change number of samples (currently ${run.samples}). Enter a number from 1 to 6:`, run.samples);
+  const newSamples = prompt(
+    `Change number of samples (currently ${run.samples}).\nEnter a number from 1 to 6:`,
+    run.samples
+  );
 
   if (newSamples === null) return; // cancelled
 
